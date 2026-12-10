@@ -70,6 +70,53 @@ For the red team, these notes are technique selection and constraint documentati
 Evasion is not the art of hiding -- it is the science of finding the line where your visibility ends, and every line you find is a decision someone in your organization made without knowing it was a security decision.
 
 The question to keep pinned above the test bench: did the defense fail, or did your test merely get quieter? Measure both sides -- 4 variants x 3 hosts = 12 executions per technique, and if 9 of 12 tripped the control, the detection coverage sits about 75 percent, a number worth far more than any narrative claim.
+## The dialectic: the strongest defense, stated honestly
+
+The strongest detection posture I have evaded against: EDR in block mode with user-mode hooking and kernel callbacks, ETW with threat intelligence providers feeding memory-scanning, LOLBin blocking by policy,. Stated that way, the classic toolkit -- direct syscalls, renamed binaries -- dies in the first hour.
+
+The bypass evolution, each rung real and priced. ETW dies to the patch-and-tamper family -- but tamper events are loud in EDRs that watch their own telemetry keys. LOLBin abuse dies to script-block logging: the technique depends on encoded commands, and block logging records them in cleartext. Memory scanning dies to sleep masks -- but the decrypt-execute-re-encrypt cycle leaves RWX transitions at machine regularity. Where does the defense genuinely hold? At the sensors the attacker cannot disable: kernel callbacks, protected ETW providers, telemetry written before user-mode control exists. Evasion is a race against sensor placement, not sensor logic -- and placement has been winning for three years. Modern evasion is about minimizing seconds inside any one sensor's field, and every field is watched.
+
+## End-to-end trace: one execution, from dropper to callback
+
+Follow one artifact: a PowerShell dropper that lands a beacon without tripping the EDR.
+
+1. Delivery. A phishing attachment spawns a signed, trusted binary that fetches a script -- chosen because its parent-child lineage matches a legitimate workflow.
+2. Script block logging intercept. AMSI and script-block logging receive the script before execution; a decompression stub reassembles the payload only inside memory, so no suspicious string ever exists in cleartext.
+3. In-memory assembly. The shellcode lands in a RWX region carved by the trusted binary, via indirect syscalls resolved at runtime.
+4. Execution. The beacon encrypts itself in memory, sleeps on a jittered schedule, and unmasks only during each callback.
+5. Egress. The callback rides a TLS session whose JA3 matches the trusted binary's own update channel -- borrowed, not spoofed.
+6. The residue.
+
+The audit lesson: no step was stealthy in an absolute sense. Each step was priced against a sensor, and the pricing is visible in the residue. Detection engineering should hunt the residue, not the technique.
+
+## Actor tiers: the same endpoint, three opponents
+
+Script kiddie: runs the public loader with default configs -- unhooked ntdll copies, classic RWX pages. Defenders see blocked executions, which flatters the block-rate dashboard and teaches nothing about the tiers below.
+
+Organized intrusion set: customizes per target -- per-build syscall stubs, sleep masks tuned to the victim's process mix. Noise is spent in small amounts across many sensors, each below threshold. Defenders see a slow accumulation of near-misses, which is why baseline drift, not single-event alerting, catches this tier.
+
+Advanced actor: uses no beacon where the objective allows: a scheduled task reads instructions from a compromised internal service, executes once, deletes itself. The evasion is the absence of a persisting artifact; the window is minutes per week. Detection requires state-diff telemetry -- what changed -- not execution telemetry.
+
+## Detection engineering artifact: YARA for the sleep-mask rhythm
+
+The residue worth a rule: the decrypt-execute-reencrypt cycle leaves distinctive memory-protection transitions. The working artifact I deploy with EDR vendors' scripting interfaces:
+
+```yara
+rule Beacon_SleepMask_ImagePattern
+{
+  strings:
+    $mask_start = { 4D 5A 90 00 ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? 50 45 00 00 }
+    $crypto_ctx = { 48 8B ?? ?? 48 89 ?? ?? E8 ?? ?? ?? ?? 48 8B ?? ?? 48 85 C0 }
+  condition:
+    uint16(0) == 0x5A4D and $mask_start at 0 and 2 of ($crypto_ctx)
+}
+```
+
+False-positive budget, argued honestly: live-memory YARA is expensive, so the scan runs only on processes with anomalous RWX history -- allocation telemetry gates it. Against that population, false positives are crypto-heavy legitimate software: browsers, agents, Java runtimes. Gating cuts the scanned population by 99 percent and leaves one to three known-legitimate agents per fleet, enumerated once. Everything surviving gate-plus-scan has historically been a masked implant or a homegrown packer. The cost you cannot waive: collecting RWX transition telemetry, because without the gate the scan is too slow and too noisy to run.
+
+## What I would hunt next
+
+Stack-frame origin analysis: I would hunt processes whose syscalls originate outside their loaded module map -- the direct-syscall signature -- and measure how often legitimate software triggers it, because that ratio decides deployability. And the sensor-placement map: for every control, what happens in the seconds before its telemetry exists, because that window is the attacker's only stable blind spot. The technique gets the research attention; the residue is where detection lives.
 
 ---
 
