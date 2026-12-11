@@ -1,0 +1,35 @@
+# Sensor-horizon mapping lab -- offline, read-only, ~20 minutes.
+# PURPOSE: draw the estate's telemetry horizon before researching any
+# adversary technique, per the README rule that an environment which has
+# never drawn its own horizon is already evaded and simply unmeasured.
+#
+# SETUP:
+#   1. python v5-poc\detection-evasion-research-poc.py  # horizon mapper
+#   2. Collect your own deployment state (read-only queries, lab or
+#      authorized estate):
+#        Get-Service Sysmon64                          # running or stopped?
+#        Get-WinEvent -ListLog Microsoft-Windows-PowerShell/Operational |
+#          Select-Object IsEnabled, MaximumSizeInBytes
+#        (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\EventLog\Security).MaxSize
+#   3. Feed the results into HOST_STATE in the mapper and re-run: the hole
+#      list it prints is the ticket queue, one hole per named owner.
+#   4. Run the coverage matrix on the bench: 4 variants x 3 hosts per
+#      technique against your own detections -- measured coverage beats
+#      narrative claims.
+#
+# EMBEDDED FIXTURE (deployment-state.csv -- the shape step 2 produces):
+#
+# host,sensor,state,note
+# web01,sysmon,STOPPED,"patch process rolled it back after reimage"
+# web01,ps-scriptblock,OFF,"policy applies to user OU only"
+# dc01,sysmon,STOPPED,""
+# dc02,ps-scriptblock,OFF,"GPO link missing"
+# dc02,etw-forwarding,OFF,""
+#
+# DRILL CHECKLIST (pass = all four):
+#   [ ] every sensor channel state collected, not assumed
+#   [ ] each hole assigned a named owner and a ticket
+#   [ ] rolling lookback computed from measured events/second, not defaults
+#   [ ] coverage stated as a fraction (x/12), never as a claim
+#
+# ROLLBACK: nothing to roll back -- read-only queries and fixtures only.
